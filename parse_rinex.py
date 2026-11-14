@@ -85,7 +85,10 @@ def parse_rinex(filename,epochs = None):
                 # Первая строка содержит метаданные, её можно оставить через split, 
                 # так как там обычно есть пробелы, но для надежности заменим D на E
                 str1 = line.replace('D', 'E').split()
-                
+
+                tc_val = str(str1[23:42]).strip()
+                Gn_val = str(str1[42:61]).strip()
+
                 # Читаем следующие 3 строки с орбитальными данными
                 # .ljust(60) гарантирует, что строка будет не меньше 60 символов (чтобы не упасть по индексам)
                 line2 = f.readline().replace('D', 'E').ljust(80)
@@ -117,19 +120,20 @@ def parse_rinex(filename,epochs = None):
                 satellite = {
                     'R': str1[0],
                     'epoch': epoch,
-                    
-                    "x": float(x_val) if x_val else 0.0, 
-                    "y": float(y_val) if y_val else 0.0, 
-                    "z": float(z_val) if z_val else 0.0,
-                    
-                    "Vx": float(vx_val) if vx_val else 0.0, 
-                    "Vy": float(vy_val) if vy_val else 0.0, 
-                    "Vz": float(vz_val) if vz_val else 0.0,
-                    
-                    "ax": float(ax_val) if ax_val else 0.0, 
-                    "ay": float(ay_val) if ay_val else 0.0, 
-                    "az": float(az_val) if az_val else 0.0,
-                    
+                    "tc": tc_val,   
+                    "Gn": Gn_val,
+                    "x": float(x_val) *1000 if x_val else 0.0, 
+                    "y": float(y_val) *1000 if y_val else 0.0, 
+                    "z": float(z_val) *1000 if z_val else 0.0,
+                    # м
+                    "Vx": float(vx_val) *1000 if vx_val else 0.0, 
+                    "Vy": float(vy_val) *1000 if vy_val else 0.0, 
+                    "Vz": float(vz_val) *1000 if vz_val else 0.0,
+                    # м/c
+                    "ax": float(ax_val) *1000 if ax_val else 0.0, 
+                    "ay": float(ay_val) *1000 if ay_val else 0.0, 
+                    "az": float(az_val) *1000 if az_val else 0.0,
+                    # м/c2
                     "health": int(float(health_val)) if health_val else 0,
                     "freq_num": int(float(freq_val)) if freq_val else 0,
                     "age": float(age_val) if age_val else 0.0

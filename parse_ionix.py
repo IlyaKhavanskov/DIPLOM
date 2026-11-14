@@ -109,6 +109,20 @@ def get_TEC(filename, target_lat, target_lon):
             current_val = start_val + (end_val - start_val) * progress
             yield current_val
 
+def get_TECreturn():
+
+    if filename.endswith('.gz'):
+            tec = parser_ionex(filename, target_lat, target_lon) 
+            return tec
+    
+    elif filename.endswith('.Z'):
+        with open(filename, 'rb') as f:
+            data = unlzw3.unlzw(f.read()).decode('ascii')
+            filename = io.StringIO(data)
+            tec = parser_ionex(filename, target_lat, target_lon)
+            return tec
+
+
 if __name__ == '__main__':
     filename = 'COD0OPSP0D_20263180000_01D_01H_GIM.INX.gz'
     # filename = 'ROBR007A00.26I.gz'
