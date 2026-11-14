@@ -2,6 +2,10 @@ import math
 import numpy as np
 import matplotlib.pyplot as plt
 from pathlib import Path
+import redis
+import redis.asyncio as aioredis 
+import asyncio
+
 '''импортирование собственных модулей '''
 import parse_ionix as pi
 import parsing_SATELLITES_COORDS as prsc
@@ -12,15 +16,46 @@ a = 6378137.0
 b = 6356752.314
 alpha = 1/298.3
 PI = math.pi
-e = math.sqrt((a**2 - b**2) / a**2)          # FIX: было a2 - b2 (NameError)
+e = math.sqrt((a**2 - b**2) / a**2)          
 c = 299792458
 W3 = 7.292115e-5
 mu = 3.986004418e14
 c20 = -1082.63e-6
 R3 = 6378137.0
 f = 1602 * 10 ** 6
-dT = 0.0                                      # FIX: dT использовался, но не был определён
+dT = 0.0                                   
 
+# redis
+r = redis.Redis(host='localhost', port=6379, db=0, decode_responses=True)
+
+async def get_sats():
+    # async with aioredis.Redis(host='localhost', port=6379, db=0, decode_responses=True) as r:
+    #     keys = await r.keys('R*')                      # ключи = PRN спутников
+    #     hashes = await asyncio.gather(*(r.hgetall(k) for k in keys))
+
+    # sats = []
+    # for h in hashes:
+    #     if not h:
+    #         continue
+    #     sat = {}
+    #     for k, v in h.items():
+    #         if k == 'R' or k == 'epoch':  # Имя спутника и время оставляем строками
+    #             sat[k] = v
+    #         else:
+    #             try:
+    #                 sat[k] = float(v)     # Остальное пробуем сделать числом
+    #             except ValueError:
+    #                 sat[k] = v     
+    #  
+    
+    async with aioredis.Redis(host='localhost', port=6379, db=0, decode_responses=True) as r:
+
+        keys = await r.keys('R*')
+        tasks = []
+        for key in keys:
+            tasks.append(r.hgetall(key))
+        satellites = await asyncio.gather(*tasks)
+    return satellites
 '''_____________________________________________________________________________________________________________________'''
 # Перевод геодезических координат в геоцентрические
 def BLH_to_ECEF(h, B, L):
@@ -93,8 +128,7 @@ def location(NAP, satellites):
                           satellites[i,0], satellites[i,1], satellites[i,2])
         
         tropo_delay = troposphere_delay(NAP)
-        # FIX: было  c*iono + c*tropo_delay + iono  (iono в метрах, tropo в секундах;
-        #      c*iono — лишнее умножение, iono дублировался)
+
         D_obs[i] = geom + c * dT + iono + c * tropo_delay + random_error
 
     NAP_guess = np.array([0.0, 0.0, 0.0, 0.0])
@@ -148,10 +182,13 @@ def troposphere_delay(NAP):
 '''_____________________________________________________________________________________________________________________'''
 def iono_delay(X_nap, Y_nap, Z_nap, X_s, Y_s, Z_s):
     # ЗДЕСЬ УКАЗЫВАЮТСЯ ШИРОТА И ДОЛГОТА ОБЛАСТИ МОДЕЛИРОВАНИЯ 
-    filename = 'ROBR007A00.26I.gz'
-    lat = 60.5
-    lon = -15
-    VTEC = pi.parser_ionex(filename, lat, lon)
+    # уже не указываются
+    # filename = 'ROBR007A00.26I.gz'
+    # lat = 60.5
+    # lon = -15
+    # VTEC = pi.parser_ionex(filename, lat, lon)
+
+    VTEC = r.get('TEC')
 
     h = 450000  # 450 км
     r = (X_s - X_nap, Y_s - Y_nap, Z_s - Z_nap)
@@ -205,7 +242,7 @@ def satellite_position(satellite, h_step=60.0, t_offset=0):
     if isinstance(tb, (list, np.ndarray)):          
         tb = tb[0]                                  
     if isinstance(tb, str):                        
-        tb_sec = int(tb.split()[0]) * 3600 + int(tb.split()[1]) * 60
+        tb_sec = int(tb)
     else:                                           
         tb_sec = int(tb)                            
 
@@ -213,32 +250,42 @@ def satellite_position(satellite, h_step=60.0, t_offset=0):
 
     t_sat_prev = t_sat_prev - 0.071
 
-    tc = satellite["tc"][0]
-    Gn = satellite["Gn"][0]
-    t_glonass = t_sat_prev + tc - Gn * (t_sat_prev - tb_sec)
+    tc = satellite["tc"]
+    if tc != None:
+        tc = 10 ** -5
+    
+    Gn = satellite["Gn"]
+    if Gn != None:
+            Gn = 10 ** -5
+
+    t_glonass = float(t_sat_prev) + float(tc) - float(Gn) * (t_sat_prev - tb_sec)
 
     x0 = satellite['x'];  y0 = satellite['y'];  z0 = satellite['z']
     vx0 = satellite['Vx']; vy0 = satellite['Vy']; vz0 = satellite['Vz']
 
     
-    if isinstance(x0, (list, np.ndarray)): x0 = x0[0]   # FIX
-    if isinstance(y0, (list, np.ndarray)): y0 = y0[0]   # FIX
-    if isinstance(z0, (list, np.ndarray)): z0 = z0[0]   # FIX
-    if isinstance(vx0, (list, np.ndarray)): vx0 = vx0[0] # FIX
-    if isinstance(vy0, (list, np.ndarray)): vy0 = vy0[0] # FIX
-    if isinstance(vz0, (list, np.ndarray)): vz0 = vz0[0] # FIX
+    if isinstance(x0, (list, np.ndarray)): x0 = x0[0]   
+    if isinstance(y0, (list, np.ndarray)): y0 = y0[0]   
+    if isinstance(z0, (list, np.ndarray)): z0 = z0[0]   
+    if isinstance(vx0, (list, np.ndarray)): vx0 = vx0[0] 
+    if isinstance(vy0, (list, np.ndarray)): vy0 = vy0[0] 
+    if isinstance(vz0, (list, np.ndarray)): vz0 = vz0[0] 
 
-    ax_ext = satellite['ax'][0] if isinstance(satellite['ax'], (list, np.ndarray)) else satellite['ax']  # FIX
-    ay_ext = satellite['ay'][0] if isinstance(satellite['ay'], (list, np.ndarray)) else satellite['ay']  # FIX
-    az_ext = satellite['az'][0] if isinstance(satellite['az'], (list, np.ndarray)) else satellite['az']  # FIX
+    ax_ext = satellite['ax'][0] if isinstance(satellite['ax'], (list, np.ndarray)) else satellite['ax']  
+    ay_ext = satellite['ay'][0] if isinstance(satellite['ay'], (list, np.ndarray)) else satellite['ay']  
+    az_ext = satellite['az'][0] if isinstance(satellite['az'], (list, np.ndarray)) else satellite['az']  
 
+    vx0 = float(vx0); vy0 = float(vy0); vz0 = float(vz0)
+    ax_ext = float(ax_ext or 0.0)
+    ay_ext = float(ay_ext or 0.0)
+    az_ext = float(az_ext or 0.0)
 
-    if max(abs(vx0), abs(vy0), abs(vz0)) < 100:
+    if max(abs(float(vx0) ), abs(float(vy0)), abs(float(vz0))) < 100:
         vx0 *= 1000.0
         vy0 *= 1000.0
         vz0 *= 1000.0
 
-    if 0 < max(abs(ax_ext), abs(ay_ext), abs(az_ext)) < 1:
+    if 0 < max(abs(float(ax_ext)), abs(float(ay_ext)), abs(float(az_ext))) < 1:
         ax_ext *= 1000.0
         ay_ext *= 1000.0
         az_ext *= 1000.0
@@ -308,8 +355,11 @@ def check_satrellite_trajectory(satellite_coords):
 
 '''_____________________________________________________________________________________________________________________'''
 if __name__ == "__main__":                          
-    filename = 'BRD400DLR_S_20260010000_01D_MN.rnx.gz'
-    satellites = prsc.parse_rinex(filename)          # получение списка словарей спутников из rinex файла
+    # filename = 'BRD400DLR_S_20260010000_01D_MN.rnx.gz'
+    # satellites = prsc.parse_rinex(filename)   
+    # получение списка словарей спутников из rinex файла
+    satellites =  asyncio.run(get_sats())
+    # print(satellites[0])
     satellite_coords = np.zeros((3, 196))
     satellite = satellites[0]                        # один опорный момент
 
