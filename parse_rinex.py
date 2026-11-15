@@ -85,9 +85,12 @@ def parse_rinex(filename,epochs = None):
                 # Первая строка содержит метаданные, её можно оставить через split, 
                 # так как там обычно есть пробелы, но для надежности заменим D на E
                 str1 = line.replace('D', 'E').split()
+                line1 = line.replace('D', 'E').ljust(80)
+                # tc_val = str(str1[23:42]).strip()
+                # Gn_val = str(str1[42:61]).strip()
 
-                tc_val = str(str1[23:42]).strip()
-                Gn_val = str(str1[42:61]).strip()
+                tc_val = line1[23:42].strip()                # было str(str1[23:42]).strip()
+                Gn_val = line1[42:61].strip() 
 
                 # Читаем следующие 3 строки с орбитальными данными
                 # .ljust(60) гарантирует, что строка будет не меньше 60 символов (чтобы не упасть по индексам)
