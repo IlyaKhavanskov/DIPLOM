@@ -309,31 +309,39 @@ def satellite_position(satellite, h_step=60.0, t_offset=0):
         remaining -= abs(h)
     return s[0:6],ax_ext, ay_ext, az_ext
 
-def check_satrellite_trajectory(satellite_coords):
-    fig = plt.figure(figsize=(15, 12))
-    ax_3d = fig.add_subplot(projection='3d')
-    ax_3d.plot(satellite_coords[0], satellite_coords[1], satellite_coords[2],
-               color='red', linewidth=1.5, label='Траектория спутника')
+def check_satellite_trajectory(satellite_coords, ax_3d=None, label='Спутник', color=None):
+    # Если оси не переданы, создаем окно и рисуем Землю один раз
+    if ax_3d is None:
+        fig = plt.figure(figsize=(15, 12))
+        ax_3d = fig.add_subplot(projection='3d')
+
+        R_earth = 6_378_137.0
+        u = np.linspace(0, 2 * np.pi, 60)
+        v = np.linspace(0, np.pi, 30)
+        xe = R_earth * np.outer(np.cos(u), np.sin(v))
+        ye = R_earth * np.outer(np.sin(u), np.sin(v))
+        ze = R_earth * np.outer(np.ones_like(u), np.cos(v))
+        ax_3d.plot_surface(xe, ye, ze, color='steelblue', alpha=0.25, linewidth=0)
+
+        max_range = np.max(np.abs(satellite_coords)) * 1.15
+        ax_3d.set_xlim(-max_range, max_range)
+        ax_3d.set_ylim(-max_range, max_range)
+        ax_3d.set_zlim(-max_range, max_range)
+        ax_3d.set_xlabel('X, м')
+        ax_3d.set_ylabel('Y, м')
+        ax_3d.set_zlabel('Z, м')
+
+    # Добавляем траекторию нового спутника на существующие оси
+    line = ax_3d.plot(satellite_coords[0], satellite_coords[1], satellite_coords[2],
+                      color=color, linewidth=1.5, label=label)
+    
+    # Берем тот же цвет, который выбрался для линии
+    line_color = line[0].get_color()
     ax_3d.scatter(satellite_coords[0], satellite_coords[1], satellite_coords[2],
-                  color='red', s=12)
+                  color=line_color, s=12)
 
-    R_earth = 6_378_137.0
-    u = np.linspace(0, 2 * np.pi, 60)
-    v = np.linspace(0, np.pi, 30)
-    xe = R_earth * np.outer(np.cos(u), np.sin(v))
-    ye = R_earth * np.outer(np.sin(u), np.sin(v))
-    ze = R_earth * np.outer(np.ones_like(u), np.cos(v))
-    ax_3d.plot_surface(xe, ye, ze, color='steelblue', alpha=0.25, linewidth=0)
-
-    max_range = np.max(np.abs(satellite_coords)) * 1.05
-    ax_3d.set_xlim(-max_range, max_range)
-    ax_3d.set_ylim(-max_range, max_range)
-    ax_3d.set_zlim(-max_range, max_range)
-    ax_3d.set_xlabel('X, м')
-    ax_3d.set_ylabel('Y, м')
-    ax_3d.set_zlabel('Z, м')
     ax_3d.legend()
-    plt.show()
+    return ax_3d
 
 '''_____________________________________________________________________________________________________________________'''
 if __name__ == "__main__":                          
@@ -343,10 +351,24 @@ if __name__ == "__main__":
     satellites =  asyncio.run(get_sats())
     # print(satellites[0])
     satellite_coords = np.zeros((3, 196))
-    satellite = satellites[0]                        # один опорный момент
+    satellite = satellites[1]                        # один опорный момент
 
     for i in range(satellite_coords.shape[1]):
         state, ax, ay, az = satellite_position(satellite, t_offset=i * 300)
         satellite_coords[:, i] = state[:3]      # x, y, z
 
-    check_satrellite_trajectory(satellite_coords)
+    satellite_coords2 = np.zeros((3, 196))
+    satellite = satellites[2]                       
+    
+    for i in range(satellite_coords.shape[1]):
+        state, ax, ay, az = satellite_position(satellite, t_offset=i * 300)
+        satellite_coords2[:, i] = state[:3]      # x, y, z
+
+    ax = check_satellite_trajectory(satellite_coords, label='Спутник 1', color='red')
+
+    check_satellite_trajectory(satellite_coords2, ax_3d=ax, label='Спутник 2', color='green')
+    # check_satellite_trajectory(coords_3, ax_3d=ax, label='Спутник 3')  # цвет подберется сам
+
+    #готовый график со всеми спутниками
+    plt.show()
+
