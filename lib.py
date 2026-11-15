@@ -29,24 +29,6 @@ dT = 0.0
 r = redis.Redis(host='localhost', port=6379, db=0, decode_responses=True)
 
 async def get_sats():
-    # async with aioredis.Redis(host='localhost', port=6379, db=0, decode_responses=True) as r:
-    #     keys = await r.keys('R*')                      # ключи = PRN спутников
-    #     hashes = await asyncio.gather(*(r.hgetall(k) for k in keys))
-
-    # sats = []
-    # for h in hashes:
-    #     if not h:
-    #         continue
-    #     sat = {}
-    #     for k, v in h.items():
-    #         if k == 'R' or k == 'epoch':  # Имя спутника и время оставляем строками
-    #             sat[k] = v
-    #         else:
-    #             try:
-    #                 sat[k] = float(v)     # Остальное пробуем сделать числом
-    #             except ValueError:
-    #                 sat[k] = v     
-    #  
     
     async with aioredis.Redis(host='localhost', port=6379, db=0, decode_responses=True) as r:
 
@@ -203,7 +185,7 @@ def iono_delay(X_nap, Y_nap, Z_nap, X_s, Y_s, Z_s):
     sinE_ = R3 / (R3 + h) * math.cos(E)          
     M_E = 1.0 / sinE_                             
 
-    d_R = 40.3 * VTEC * M_E / (f * f)             
+    d_R = 40.3 * float(VTEC) * M_E / (f * f)             
     return d_R
 
 '''_____________________________________________________________________________________________________________________'''
@@ -325,7 +307,7 @@ def satellite_position(satellite, h_step=60.0, t_offset=0):
         s = rk4(s, h)
         t += h
         remaining -= abs(h)
-    return s[0:3]
+    return s[0:6],ax_ext, ay_ext, az_ext
 
 def check_satrellite_trajectory(satellite_coords):
     fig = plt.figure(figsize=(15, 12))
@@ -364,9 +346,7 @@ if __name__ == "__main__":
     satellite = satellites[0]                        # один опорный момент
 
     for i in range(satellite_coords.shape[1]):
-        new_coords = satellite_position(satellite, t_offset=i * 300)  # каждые 5 минут
-        satellite_coords[0][i] = new_coords[0]
-        satellite_coords[1][i] = new_coords[1]
-        satellite_coords[2][i] = new_coords[2]
+        state, ax, ay, az = satellite_position(satellite, t_offset=i * 300)
+        satellite_coords[:, i] = state[:3]      # x, y, z
 
     check_satrellite_trajectory(satellite_coords)
