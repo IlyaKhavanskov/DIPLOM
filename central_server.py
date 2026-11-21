@@ -96,16 +96,19 @@ async def correction():
     user.x, user.y, user.z = coords.x, coords.y, coords.z
     # геодезически точные координаты
     x_pr, y_pr, z_pr = coords.x_pr, coords.y_pr, coords.z_pr
-                        
+
+            
     sw = sx = sy = sz = 0.0   
-                        
+
+    satellites_msg = s_pb2.SatelliteList(names=user.satellite_lst)
+
     async with httpx.AsyncClient(timeout=10) as client:
         tasks = []
         for station in lst_bs:
             tasks.append(
                 client.post(
                     f"http://127.0.0.1:{station['port']}/correct",
-                    content=binary_data,
+                    content=satellites_msg.SerializeToString(),
                     headers={
                         "Content-Type": "application/x-protobuf",
                         "Accept": "application/x-protobuf",
@@ -122,9 +125,10 @@ async def correction():
         correction.ParseFromString(response.content)
         dx, dy, dz = correction.x, correction.y, correction.z
 
-        W = 1 / max(math.sqrt((user.x - station['x'])**2 +
-                            (user.y - station['y'])**2 +
-                            (user.z - station['z'])**2), 1e-6)
+        distance = math.sqrt((user.x - station['x'])**2 +
+                             (user.y - station['y'])**2 +
+                             (user.z - station['z'])**2)
+        W = 1 / max(distance**2, 1e-12)
         sw += W
         sx += W * dx
         sy += W * dy
@@ -132,12 +136,12 @@ async def correction():
 
         user.dx, user.dy, user.dz = sx / sw, sy / sw, sz / sw   # сохраняем поправку в пользователе
 
-        log.info(f"{request.remote_addr} | {user.x} | {user.y} |\
-                {user.z} | {x_pr} | {y_pr} | {z_pr} | {dx} | {dy} | {dz}")
-
-
     coords = c_pb2.Coordinates(x=user.dx, y=user.dy, z=user.dz)
     binary_data = coords.SerializeToString()
+
+    log.info(f"{request.remote_addr} | {user.x} | {user.y} |\
+        {user.z} | {x_pr} | {y_pr} | {z_pr} | {user.dx} | {user.dy} | {user.dz}")
+    
     return Response(binary_data, mimetype='application/x-protobuf')
 
 
@@ -160,14 +164,16 @@ async def correction_ws():
             x_pr, y_pr, z_pr = coords.x_pr, coords.y_pr, coords.z_pr
 
             sw = sx = sy = sz = 0.0   
-                
+
+            satellites_msg = s_pb2.SatelliteList(names=user.satellite_lst)
+            
             async with httpx.AsyncClient(timeout=10) as client:
                 tasks = []
                 for station in lst_bs:
                     tasks.append(
                         client.post(
                         f"http://127.0.0.1:{station['port']}/correct",
-                            content=binary_data,
+                            content=satellites_msg.SerializeToString(),
                             headers={
                                 "Content-Type": "application/x-protobuf",
                                 "Accept": "application/x-protobuf",
@@ -184,9 +190,10 @@ async def correction_ws():
                 correction.ParseFromString(response.content)
                 dx, dy, dz = correction.x, correction.y, correction.z
 
-                W = 1 / max(math.sqrt((user.x - station['x'])**2 +
-                                        (user.y - station['y'])**2 +
-                                        (user.z - station['z'])**2), 1e-6)
+                distance = math.sqrt((user.x - station['x'])**2 +
+                                     (user.y - station['y'])**2 +
+                                     (user.z - station['z'])**2)
+                W = 1 / max(distance**2, 1e-12)
                 sw += W
                 sx += W * dx
                 sy += W * dy
@@ -195,14 +202,14 @@ async def correction_ws():
                 user.dx, user.dy, user.dz = sx / sw, sy / sw, sz / sw   # сохраняем поправку в пользователе
 
                 user.ip =  websocket.remote_addr
-                log.info(f"{websocket.remote_addr} | {user.x} | {user.y} |\
-                        {user.z} | {x_pr} | {y_pr} | {z_pr} | {dx} | {dy} | {dz}")
 
 
-                coords = c_pb2.Coordinates(x=user.dx, y=user.dy, z=user.dz)
-                binary_data = coords.SerializeToString()
 
-                await websocket.send(binary_data)
+            coords = c_pb2.Coordinates(x=user.dx, y=user.dy, z=user.dz)
+            await websocket.send(coords.SerializeToString())
+
+            log.info(f"{websocket.remote_addr} | {user.x} | {user.y} |\
+                        {user.z} | {x_pr} | {y_pr} | {z_pr} | {user.dx} | {user.dy} | {user.dz}")
 
     except Exception as e:
             print(f"Соединение закрыто или ошибка: {e}")
@@ -220,6 +227,18 @@ async def get_satellites():
 
     user = get_user(request.remote_addr)
     user.satellite_lst = list(sats.names)
+
+    satellite_data = sats.SerializeToString()
+    
+    async with httpx.AsyncClient(timeout=10) as client:
+        await asyncio.gather(*[
+            client.post(
+                f"http://127.0.0.1:{station['port']}/satellites",
+                content=satellite_data,
+                headers={"Content-Type": "application/x-protobuf"},
+            )
+            for station in lst_bs
+        ])
 
     return Response(b"OK", status=200, mimetype='text/plain')
 

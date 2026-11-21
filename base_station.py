@@ -1,64 +1,33 @@
-import lib as fn # подгрузка используемыз библиотек
-import parsing_SATELLITES_COORDS as pi # парсер координат спутников
-import numpy as np
+import asyncio
 import sys
 
-# BRD400DLR_S_20260010000_01D_MN.rnx
-filename ='BRD400DLR_S_20260010000_01D_MN.rnx.gz'
+import numpy as np
+import lib as fn
 
-def calc_correction(X_user=None, Y_user=None, Z_user=None):
-    # геодезические координаты базовой станции
-    X_geodez = 3041464.0
-    Y_geodez = -815026.0
-    Z_geodez = 5527999.04
 
-    # если координаты пользователя не переданы — используем координаты базовой станции
-    if X_user is None:
-        X_user = X_geodez
-        Y_user = Y_geodez
-        Z_user = Z_geodez
+def calc_correction(x, y, z, satellite_list):
+    satellites = asyncio.run(fn.get_sats())
+    station_position = np.array([x, y, z], dtype=float)
+    satellite_list = set(satellite_list.split(","))
 
-    station = (X_geodez, Y_geodez, Z_geodez)
-
-    satellites = pi.parse_rinex(filename)  # поиск созвездия доступных спутников
-
-    # отбор спутников, которые использует потребитель
-    user_satellites = ['R23', 'R15', 'R17', 'R26']  # список номеров спутников
-    result_satellite = []
-    satellites_coords = []
-
-    for satellite in satellites:
-        if satellite['R'] in user_satellites:
-            result_satellite.append(satellite)
-            satellites_coords.append([
-                float(np.asarray(satellite['x']).ravel()[0]),
-                float(np.asarray(satellite['y']).ravel()[0]),
-                float(np.asarray(satellite['z']).ravel()[0])
+    satellite_positions = []
+    for sat in satellites:
+        if sat.get("R") in satellite_list:
+            satellite_positions.append([
+                float(sat["x"]),
+                float(sat["y"]),
+                float(sat["z"]),
             ])
 
-    if len(satellites_coords) == 0:
-        raise ValueError("Не найдены спутники из списка user_satellites в RINEX-файле")
+    if len(satellite_positions) < 4:
+        raise ValueError("Нужно минимум 4 видимых спутника в Redis")
 
-    satellites_coords = np.array(satellites_coords, dtype=float)
+    satellite_positions = np.array(satellite_positions)
 
-    # расчёт координат по спутникам
-    res = fn.location(station, satellites_coords)
-
-    # вычисление вектора ошибки
-    delta_X = res[0] - X_geodez
-    delta_Y = res[1] - Y_geodez
-    delta_Z = res[2] - Z_geodez
-
-    return delta_X, delta_Y, delta_Z
+    estimated_position = fn.location(station_position, satellite_positions)
+    return estimated_position[:3] - station_position
 
 
-if __name__ == '__main__':
-    try:
-        X_user = float(sys.argv[1])
-        Y_user = float(sys.argv[2])
-        Z_user = float(sys.argv[3])
-    except (IndexError, ValueError):
-        X_user = Y_user = Z_user = None
-
-    dX, dY, dZ = calc_correction(X_user, Y_user, Z_user)
-    print(f"{dX:.6f} {dY:.6f} {dZ:.6f}")
+if __name__ == "__main__":
+    dx, dy, dz = calc_correction(*map(float, sys.argv[1:4]), sys.argv[4])
+    print(f"{dx:.6f} {dy:.6f} {dz:.6f}")

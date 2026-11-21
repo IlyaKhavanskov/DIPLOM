@@ -5,6 +5,8 @@ from pathlib import Path
 import redis
 import redis.asyncio as aioredis 
 import asyncio
+from datetime import datetime
+
 
 '''импортирование собственных модулей '''
 import parse_ionix as pi
@@ -17,7 +19,7 @@ b = 6356752.314
 alpha = 1/298.3
 PI = math.pi
 e = math.sqrt((a**2 - b**2) / a**2)          
-c = 299792458
+С = 299792458
 W3 = 7.292115e-5
 mu = 3.986004418e14
 c20 = -1082.63e-6
@@ -29,14 +31,14 @@ dT = 0.0
 r = redis.Redis(host='localhost', port=6379, db=0, decode_responses=True)
 
 async def get_sats():
-    
     async with aioredis.Redis(host='localhost', port=6379, db=0, decode_responses=True) as r:
-
-        keys = await r.keys('R*')
+        keys = await r.keys("R*")
         tasks = []
         for key in keys:
             tasks.append(r.hgetall(key))
         satellites = await asyncio.gather(*tasks)
+    for key, satellite in zip(keys, satellites):
+        satellite['R'] = key
     return satellites
 '''_____________________________________________________________________________________________________________________'''
 # Перевод геодезических координат в геоцентрические
@@ -97,7 +99,7 @@ def ECEF_to_BLH(x, y, z):
 
 '''_____________________________________________________________________________________________________________________'''
 def location(NAP, satellites):
-    global dT, c, W3
+    global dT, С, W3
     sigma_noise = 1.73
     n = len(satellites)
     D_obs = np.zeros(n)
@@ -109,9 +111,18 @@ def location(NAP, satellites):
         iono = iono_delay(NAP[0], NAP[1], NAP[2],
                           satellites[i,0], satellites[i,1], satellites[i,2])
         
-        tropo_delay = troposphere_delay(NAP)
+        # tropo_delay = troposphere_delay(NAP)
+        lat, lon , h = ECEF_to_BLH(NAP[0],NAP[1], NAP[2])
+        sat_xyz = satellites[i,0], satellites[i,1], satellites[i,2]
+        date_str = "2026-11-02"
+        dt = datetime.strptime(date_str, "%Y-%m-%d")
 
-        D_obs[i] = geom + c * dT + iono + c * tropo_delay + random_error
+        day_of_year = dt.timetuple().tm_yday
+
+
+        tropo_delay = NIEL(lat, NAP, sat_xyz, day_of_year )
+
+        D_obs[i] = geom + С * dT + iono + С * tropo_delay + random_error
 
     NAP_guess = np.array([0.0, 0.0, 0.0, 0.0])
     H = np.empty((n, 4))
@@ -132,8 +143,8 @@ def location(NAP, satellites):
             H[i,3] = 1.0
         delta = np.linalg.pinv(H.T @ np.linalg.pinv(R) @ H) @ H.T @ np.linalg.pinv(R) @ (D_obs - D_calc)
         NAP_guess = NAP_guess + delta
-    NAP_guess[3] = NAP_guess[3] / c
-    t = np.mean(D_obs) / c
+    NAP_guess[3] = NAP_guess[3] / С
+    t = np.mean(D_obs) / С
     A = W3 * t
     x0 = NAP_guess[0]
     y0 = NAP_guess[1]
@@ -158,7 +169,7 @@ def troposphere_delay(NAP):
     e0  = (H / 100.0) * 6.112 * math.exp(17.67 * (T - 273.15) / (T - 29.65))
     K3  = 3.701e5
     ZWD = 1e-6 * (Rd / g_m) * (K3 / Tm) * (e0 / 3.7)
-    T_troposphere = (ZHD + ZWD) / c
+    T_troposphere = (ZHD + ZWD) / С
     return T_troposphere
 
 '''_____________________________________________________________________________________________________________________'''
@@ -173,17 +184,21 @@ def iono_delay(X_nap, Y_nap, Z_nap, X_s, Y_s, Z_s):
     VTEC = r.get('TEC')
 
     h = 450000  # 450 км
-    r = (X_s - X_nap, Y_s - Y_nap, Z_s - Z_nap)
+    rr = (X_s - X_nap, Y_s - Y_nap, Z_s - Z_nap)
     n = (X_nap / math.hypot(X_nap, Y_nap, Z_nap),
          Y_nap / math.hypot(X_nap, Y_nap, Z_nap),
          Z_nap / math.hypot(X_nap, Y_nap, Z_nap))
-    r_vertical = np.dot(r, n)
-    sin_E = r_vertical / math.hypot(*r)
+    r_vertical = np.dot(rr, n)
+
+    sin_E = r_vertical / math.hypot(*rr)
+
     E = math.asin(sin_E)
 
-    
-    sinE_ = R3 / (R3 + h) * math.cos(E)          
-    M_E = 1.0 / sinE_                             
+    # sinE_ = R3 / (R3 + h) * math.cos(E)          
+    # M_E = 1.0 / sinE_       
+
+    sin_z = R3/(R3+h) * math.cos(E)
+    M_E = 1.0 / math.sqrt(1 - sin_z**2)                      
 
     d_R = 40.3 * float(VTEC) * M_E / (f * f)             
     return d_R
@@ -364,9 +379,9 @@ def interp(table, lat):
     """Линейная интерполяция по |широте|; за пределами 15°–75° — граничное значение."""
     lat = abs(lat)
     if lat <= LATS[0]:
-        return LATS[0]
+        return table[0]
     if lat >= LATS[-1]:
-        return  LATS[-1]
+        return table[-1]
     i = int(lat // 15) - 1 # к какому значению ближе текущая широта
 
     if i + 1 <= len(LATS):
@@ -393,6 +408,8 @@ def elev_az(rec_xyz, sat_xyz, lat_deg, lon_deg):
 
 def dry_coeff(avg, amp, t, lat_deg, t0=28.0):
     phase = 2.0*np.pi*(t - t0)/365.25 + np.pi*(np.asarray(lat_deg) < 0.0)
+    avg = interp(avg, lat_deg)
+    amp = interp(amp, lat_deg)
     return avg - amp*np.cos(phase)
 
 def NIEL(lat, rec_xyz, sat_xyz, day = 100 ):
@@ -400,10 +417,11 @@ def NIEL(lat, rec_xyz, sat_xyz, day = 100 ):
     x, y ,z = rec_xyz
     lat_deg, lon_deg, h = ECEF_to_BLH(x, y, z)
 
-    E = elev_az(rec_xyz, sat_xyz, lat_deg, lon_deg)
-    sinE = math.sin(E)
+    E, _ = elev_az(rec_xyz, sat_xyz, lat_deg, lon_deg)
+    sinE = max(math.sin(math.radians(E)), 0.05)
+    phi  = math.radians(lat_deg)  
 
-    delta_m = (1/sinE - (  1 + HT[0]/(1 + HT[1]/(1 + HT[2]) )   )/ (sinE + HT[1]/(sinE + HT[2]) )) * h
+    delta_m = (1/sinE - (  1 + HT[0]/(1 + HT[1]/(1 + HT[2]) )   )/ (sinE + HT[1]/(sinE + HT[2]) )) * (h / 1000.0)
 
     a = dry_coeff(AVG['a'],AMP['a'], day, lat )
     b = dry_coeff(AVG['b'],AMP['b'], day, lat )
@@ -420,7 +438,7 @@ def NIEL(lat, rec_xyz, sat_xyz, day = 100 ):
 
     h_m  = h
     h_km = h_m / 1000.0
-    phi  = math.radians(x)
+    
     P  = 1013.25 * (1 - 0.0000226 * h_m) ** 5.225
     T  = 291.16  - 0.00650 * h_m
     H  = 50.0    * math.exp(-0.0006396 * h_m)
@@ -431,7 +449,7 @@ def NIEL(lat, rec_xyz, sat_xyz, day = 100 ):
     e0  = (H / 100.0) * 6.112 * math.exp(17.67 * (T - 273.15) / (T - 29.65))
     K3  = 3.701e5
     ZWD = 1e-6 * (Rd / g_m) * (K3 / Tm) * (e0 / 3.7)
-    T_troposphere = (ZHD * M_dry + ZWD * Mwet) / c
+    T_troposphere = (ZHD * M_dry + ZWD * Mwet) / С
     
     return T_troposphere
 
