@@ -343,6 +343,103 @@ def check_satellite_trajectory(satellite_coords, ax_3d=None, label='Спутни
     ax_3d.legend()
     return ax_3d
 
+
+LATS = [15, 30, 45, 60, 75]
+# Таблица 1: гидростатические коэффициенты
+AVG = {"a": [1.2769934e-3, 1.2683230e-3, 1.2465397e-3, 1.2196049e-3, 1.2045996e-3],
+       "b": [2.9153695e-3, 2.9152299e-3, 2.9288445e-3, 2.9022565e-3, 2.9024912e-3],
+       "c": [62.610505e-3, 62.837393e-3, 63.721774e-3, 63.824265e-3, 64.258455e-3]}
+AMP = {"a": [0.0, 1.2709626e-5, 2.6523662e-5, 3.4000452e-5, 4.1202191e-5],
+       "b": [0.0, 2.1414979e-5, 3.0160779e-5, 7.2562722e-5, 11.723375e-5],
+       "c": [0.0, 9.0128400e-5, 4.3497037e-5, 84.795348e-5, 170.37206e-5]}
+HT = (2.53e-5, 5.49e-3, 1.14e-3)  # a_ht, b_ht, c_ht
+# Таблица 2: влажные коэффициенты
+WET = {"a": [5.8021897e-4, 5.6794847e-4, 5.8118019e-4, 5.9727542e-4, 6.1641693e-4],
+       "b": [1.4275268e-3, 1.5138625e-3, 1.4572752e-3, 1.5007428e-3, 1.7599082e-3],
+       "c": [4.3472961e-2, 4.6729510e-2, 4.3908931e-2, 4.4626982e-2, 5.4736038e-2]}
+
+
+def interp(table, lat):
+    # table - таблиуца для текущего параметра
+    """Линейная интерполяция по |широте|; за пределами 15°–75° — граничное значение."""
+    lat = abs(lat)
+    if lat <= LATS[0]:
+        return LATS[0]
+    if lat >= LATS[-1]:
+        return  LATS[-1]
+    i = int(lat // 15) - 1 # к какому значению ближе текущая широта
+
+    if i + 1 <= len(LATS):
+        W = (lat - LATS[i])/(LATS[i+1] - LATS[i])
+    else:
+        W = (lat - LATS[i])/(LATS[i] - LATS[i-1])
+
+    f = (1 - W) * table[i] + W * table[i+1]
+    return f
+
+    a_avg = interp(AVG["a"], 55.4)
+    b_amp = interp(AMP["b"], 55.4)
+    c_wet = interp(WET["c"], 55.4)
+
+def elev_az(rec_xyz, sat_xyz, lat_deg, lon_deg):
+    lat, lon = np.radians([lat_deg, lon_deg])   # геодезические!
+    dx, dy, dz = np.array(sat_xyz) - np.array(rec_xyz)
+    e = -np.sin(lon)*dx + np.cos(lon)*dy
+    n = -np.sin(lat)*np.cos(lon)*dx - np.sin(lat)*np.sin(lon)*dy + np.cos(lat)*dz
+    u =  np.cos(lat)*np.cos(lon)*dx + np.cos(lat)*np.sin(lon)*dy + np.sin(lat)*dz
+    el = np.degrees(np.arctan2(u, np.hypot(e, n)))
+    az = np.degrees(np.arctan2(e, n)) % 360
+    return el, az
+
+def dry_coeff(avg, amp, t, lat_deg, t0=28.0):
+    phase = 2.0*np.pi*(t - t0)/365.25 + np.pi*(np.asarray(lat_deg) < 0.0)
+    return avg - amp*np.cos(phase)
+
+def NIEL(lat, rec_xyz, sat_xyz, day = 100 ):
+
+    x, y ,z = rec_xyz
+    lat_deg, lon_deg, h = ECEF_to_BLH(x, y, z)
+
+    E = elev_az(rec_xyz, sat_xyz, lat_deg, lon_deg)
+    sinE = math.sin(E)
+
+    delta_m = (1/sinE - (  1 + HT[0]/(1 + HT[1]/(1 + HT[2]) )   )/ (sinE + HT[1]/(sinE + HT[2]) )) * h
+
+    a = dry_coeff(AVG['a'],AMP['a'], day, lat )
+    b = dry_coeff(AVG['b'],AMP['b'], day, lat )
+    c = dry_coeff(AVG['c'],AMP['c'], day, lat )
+
+    M_dry = (  1 + a/(1 + b/(1+c) )   )/ (  sinE + b/(sinE + c) )
+    M_dry += delta_m
+
+    a = interp(WET['a'], lat)
+    b = interp(WET['b'], lat)
+    c = interp(WET['c'], lat)
+
+    Mwet = (  1 + a/(1 + b/(1+c) )   )/ (  sinE + b/(sinE + c) )
+
+    h_m  = h
+    h_km = h_m / 1000.0
+    phi  = math.radians(x)
+    P  = 1013.25 * (1 - 0.0000226 * h_m) ** 5.225
+    T  = 291.16  - 0.00650 * h_m
+    H  = 50.0    * math.exp(-0.0006396 * h_m)
+    ZHD = (0.0022767 * P) / (1 - 0.00266 * math.cos(2*phi) - 0.00028 * h_km)
+    Rd  = 287.054
+    g_m = 9.784 * (1 - 0.00266 * math.cos(2*phi) - 0.00028 * h_km)
+    Tm  = 70.2  + 0.72 * T
+    e0  = (H / 100.0) * 6.112 * math.exp(17.67 * (T - 273.15) / (T - 29.65))
+    K3  = 3.701e5
+    ZWD = 1e-6 * (Rd / g_m) * (K3 / Tm) * (e0 / 3.7)
+    T_troposphere = (ZHD * M_dry + ZWD * Mwet) / c
+    
+    return T_troposphere
+
+
+
+
+
+
 '''_____________________________________________________________________________________________________________________'''
 if __name__ == "__main__":                          
     # filename = 'BRD400DLR_S_20260010000_01D_MN.rnx.gz'
@@ -371,4 +468,3 @@ if __name__ == "__main__":
 
     #готовый график со всеми спутниками
     plt.show()
-
