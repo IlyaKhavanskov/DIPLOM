@@ -1,4 +1,4 @@
-from quart import  request ,Quart, Response , websocket# Импортируем request 
+from quart import  request ,Quart, Response , websocket ,send_file# Импортируем request 
 import subprocess
 import coordinates_pb2 as c_pb2 # импорт сообщения - поправки координат
 import  satellites_pb2 as s_pb2 # импорт сообщения - списка используемых спутников
@@ -9,6 +9,63 @@ import asyncio
 import sys
 import user_class
 import logging
+
+# === Константы ===
+# Глобальные переменные
+a = 6378137.0
+b = 6356752.314
+alpha = 1/298.3
+PI = math.pi
+e = math.sqrt((a**2 - b**2) / a**2)          
+c = 299792458
+W3 = 7.292115e-5
+mu = 3.986004418e14
+c20 = -1082.63e-6
+R3 = 6378137.0
+f = 1602 * 10 ** 6
+dT = 0.0  
+'''____________________________________________________________________________________________________________________'''
+def BLH_to_ECEF(h, B, L):
+    global a, b, e
+    B = math.radians(B)
+    L = math.radians(L)
+    N = a * (1 - e ** 2 * math.sin(B)**2) ** -0.5
+    x = (N + h) * math.cos(B) * math.cos(L)
+    y = (N + h) * math.cos(B) * math.sin(L)
+    z = (N * (1 - e**2) + h) * math.sin(B)
+    return x, y, z
+'''____________________________________________________________________________________________________________________'''
+def ECEF_to_BLH(x, y, z):
+    global a, b, e
+    e2 = e**2
+    p = math.hypot(x, y)
+    L = math.atan2(y, x)
+    if p < 1e-9 and abs(z) < 1e-9:
+        return 0.0, 0.0, -a
+    if p < 1e-9:
+        B = PI/2 if z >= 0 else -PI/2
+        h = abs(z) - b
+        return math.degrees(B), math.degrees(L), h
+    B = math.atan2(z, p * (1 - e2))
+    for _ in range(20):
+        sinB = math.sin(B)
+        N = a / math.sqrt(1 - e2 * sinB * sinB)
+        h = p / math.cos(B) - N
+        denom = 1 - e2 * N / (N + h)
+        if abs(denom) < 1e-12:
+            break
+        B_new = math.atan2(z, p * denom)
+        if abs(B_new - B) < 1e-12:
+            B = B_new
+            break
+        B = B_new
+    sinB = math.sin(B)
+    N = a / math.sqrt(1 - e2 * sinB * sinB)
+    h = p / math.cos(B) - N
+    return math.degrees(B), math.degrees(L), h
+'''____________________________________________________________________________________________________________________'''
+
+
 
 # общий лог сервера (Quart, Hypercorn, ошибки)
 logging.basicConfig(
@@ -48,25 +105,77 @@ def find_user(ip):
 
 lst_salellites = [] # список спутников используемых потребителем
 
+# Порты и координаты соответствуют станциям, запускаемым из script.ps1.
+# ionix_application.py на порту 5003 — отдельный TCP-сервис и в коррекции
+# базовых станций не участвует.
 lst_bs = [
-        { 'station': 1,
-            'port':5001,
-            'x': 2850631.2464619204 ,
-            'y': 2195281.5913748345 ,
-            'z': 5248946.485037155
-        },
-        
-        { 'station': 2,
-            'port':5002,
-            'x': 2873213.842526767 ,
-            'y': 2180888.0077110133 ,
-            'z': 5242672.249382722
-                }
-            ] # список ip базовых станций для теста - порты
+    {
+        'station': 1,  # ServerNew.py, порт 5001
+        'port': 5001,
+        'x': None, 'y': None, 'z': None,
+    },
+    {
+        'station': 2,  # ServerNew2.py, порт 5002
+        'port': 5002,
+        'x': None, 'y': None, 'z': None,
+    },
+    {
+        'station': 3,  # ServerNew3.py, порт 5005
+        'port': 5005,
+        'x': None, 'y': None, 'z': None,
+    },
+    {
+        'station': 4,  # ServerNew4.py, порт 5006
+        'port': 5006,
+        'x': None, 'y': None, 'z': None,
+    },
+    {
+        'station': 5,  # ServerNew5.py, порт 5007
+        'port': 5007,
+        'x': None, 'y': None, 'z': None,
+    },
+    {
+        'station': 6,  # ServerNew6.py, порт 5008
+        'port': 5008,
+        'x': None, 'y': None, 'z': None,
+    },
+    {
+        'station': 7,  # ServerNew7.py, порт 5009
+        'port': 5009,
+        'x': None, 'y': None, 'z': None,
+    },
+    {
+        'station': 8,  # ServerNew8.py, порт 5010
+        'port': 5010,
+        'x': None, 'y': None, 'z': None,
+    },
+    {
+        'station': 9,  # ServerNew9.py, порт 5011
+        'port': 5011,
+        'x': None, 'y': None, 'z': None,
+    },
+    {
+        'station': 10,  # ServerNew10.py, порт 5012
+        'port': 5012,
+        'x': None, 'y': None, 'z': None,
+    },
+]
 
-# X_user = None
-# Y_user = None
-# Z_user = None
+station_coordinates = [
+    (143.5916614, 55.7616721, 37.6181044),  # 5001
+    (150.9000842, 55.7529465, 37.5937655),  # 5002
+    (129.3687761, 55.7387651, 37.6030014),  # 5005 (расчетная позиция центрального узла)
+    (140.7513406, 55.7406747, 37.6493542),  # 5006
+    (137.9323440, 55.7545729, 37.6655252),  # 5007
+    (131.1771025, 55.7502329, 37.6381825),  # 5008
+    (160.4837007, 55.7592682, 37.6309580),  # 5009
+    (145.0004754, 55.7472833, 37.5965972),  # 5010
+    (167.2226010, 55.7612008, 37.6321107),  # 5011
+    (152.9761125, 55.7595621, 37.6269682),  # 5012
+]
+for station, coordinates in zip(lst_bs, station_coordinates):
+    station['x'], station['y'], station['z'] = BLH_to_ECEF(*coordinates)
+
 
 app = Quart(__name__)
 
@@ -242,6 +351,164 @@ async def get_satellites():
 
     return Response(b"OK", status=200, mimetype='text/plain')
 
-    
+from shapely.geometry import Point, Polygon
+import simplekml
+import os
+import tempfile
+
+
+@app.route('/map', methods=['GET'])
+async def get_map():
+# координаты границ  Москвы
+    area_coords = [
+        (36.803, 55.143),
+        (36.950, 55.235),
+        (37.115, 55.375),
+        (37.180, 55.515),
+        (37.220, 55.690),
+        (37.345, 55.835),
+        (37.495, 55.965),
+        (37.720, 56.020),
+        (37.955, 56.035),
+        (38.190, 56.010),
+        (38.345, 55.930),
+        (38.440, 55.790),
+        (38.505, 55.610),
+        (38.465, 55.430),
+        (38.365, 55.285),
+        (38.190, 55.205),
+        (37.965, 55.165),
+        (37.720, 55.145),
+        (37.470, 55.135),
+        (37.245, 55.140),
+        (37.030, 55.150),
+        (36.803, 55.143),  # замыкание
+    ]
+
+
+
+
+    # координаты границ карты
+    # area_coords = [
+    # (37.6217935, 55.7560673),  #  Нижний левый 
+    # (37.6229820, 55.7560760),  #  Нижний правый 
+    # (37.6228520, 55.7564461),  #  Верхний правый 
+    # (37.6220052, 55.7563551),  #  Верхний левый 
+    # (37.6217935, 55.7560673),  # Замыкающая точка - возврат в  Нижний левый угол
+    # ]
+
+    user = request.remote_addr
+
+    polygon = Polygon(area_coords)
+
+    min_lon, min_lat, max_lon, max_lat = polygon.bounds
+
+    # user = '127.0.0.1'
+    precission_coords = []
+    raw_coords = []
+
+    with open('user_data.log','r',encoding='UTF-8') as f:
+        loglines = f.readlines()
+        for line in loglines:
+            line = line.strip().split('|')
+            if line[1].strip() == user:
+                # точные координаты
+                B, L, H  = ECEF_to_BLH(float(line[5]),
+                                        float(line[6]),
+                                        float(line[7])
+                )
+                if polygon.contains(Point(L,B)):
+                    precission_coords.append((L, B))
+
+                # сырые координаты
+                B, L, H  = ECEF_to_BLH(float(line[2]),
+                                        float(line[3]),
+                                        float(line[4])
+                )
+                if polygon.contains(Point(L, B)):
+                    raw_coords.append((L, B))
+        # log.info(f"{request.remote_addr} | {user.x} | {user.y} |\
+        # {user.z} | {x_pr} | {y_pr} | {z_pr} | {user.dx} | {user.dy} | {user.dz}")
+
+    # Сохранение в KML для Google Earth (включая сам контур участка)
+    kml = simplekml.Kml()
+
+    #  Стиль для точных координат 
+    style_pr = simplekml.Style()
+    style_pr.iconstyle.icon.href = 'http://google.com'
+    style_pr.iconstyle.color = simplekml.Color.green  # Цвет иконки
+    style_pr.iconstyle.scale = 0.3                  # Размер иконки (1.0 - стандарт)
+    style_pr.labelstyle.scale = 0.5                   # Размер шрифта подписи
+    style_pr.labelstyle.color = simplekml.Color.lightgreen
+
+    #  Стиль для сырых координат 
+    style_raw = simplekml.Style()
+    style_raw.iconstyle.icon.href = 'http://google.com'
+    style_raw.iconstyle.color = simplekml.Color.red
+    style_raw.iconstyle.scale = 0.3
+    style_raw.labelstyle.scale = 0.5
+    style_raw.labelstyle.color = simplekml.Color.white
+
+
+
+    # добавление участка
+    pol = kml.newpolygon(name="Границы участка", outerboundaryis=area_coords)
+    pol.style.polystyle.color = simplekml.Color.changealphaint(50, simplekml.Color.green)   
+
+
+# Добавляем сгенерированные метки
+    # точные координаты
+    for idx, (lon, lat) in enumerate(precission_coords, start=1):
+        pnt = kml.newpoint(name=f"pr_{idx}", coords=[(lon, lat)])
+        pnt.description = f"Широта: {lat:.6f}, Долгота: {lon:.6f}"
+        pnt.style = style_pr
+
+    # сырые координаты
+    for idx, (lon, lat) in enumerate(raw_coords, start=1):
+        pnt = kml.newpoint(name=f"raw_{idx}", coords=[(lon, lat)])
+        pnt.description = f"Широта: {lat:.6f}, Долгота: {lon:.6f}"
+        pnt.style = style_raw
+
+# Добавляем треки
+    # Линия для точных координат (зеленая)
+    line_pr = kml.newlinestring(name="Трек pr", coords=precission_coords)
+    line_pr.style.linestyle.color = simplekml.Color.green
+    line_pr.style.linestyle.width = 3  # Толщина линии в пикселях
+
+    # Линия для сырых координат (красная)
+    line_raw = kml.newlinestring(name="Трек raw", coords=raw_coords)
+    line_raw.style.linestyle.color = simplekml.Color.red
+    line_raw.style.linestyle.width = 2
+
+
+    # kml_text = kml.kml()
+    # print("Количество Placemark:", kml_text.count("<Placemark"))
+    # print("Есть pr_1:", "pr_1" in kml_text)
+    # print("Есть raw_1:", "raw_1" in kml_text)
+
+
+
+    kml.save(f"{user}_trac.kml")
+    print("Точных координат:", len(precission_coords))
+    print("Сырых координат:", len(raw_coords))
+
+    # Создаём временный файл с расширением .kml
+    fd, temp_path = tempfile.mkstemp(suffix=".kml")
+    os.close(fd)  # Закрываем дескриптор, чтобы simplekml мог записать файл
+    kml.save(temp_path)
+
+    kml_text = kml.kml()
+
+
+
+
+    # отправляем клиенту kml - файл
+    return await send_file(
+        temp_path,
+        mimetype="application/vnd.google-earth.kml+xml",
+        as_attachment=True,
+        attachment_filename=f"{user}_trac.kml",
+    )
+
 if __name__ == '__main__':
     app.run(host="127.0.0.1", port=5000, debug=True,  use_reloader=False)
