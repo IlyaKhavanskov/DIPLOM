@@ -1,4 +1,5 @@
-from quart import  request ,Quart, Response , websocket ,send_file# Импортируем request 
+from quart import  request ,Quart, Response , websocket ,send_file, after_this_request
+# Импортируем quart и зависимости
 import subprocess
 import coordinates_pb2 as c_pb2 # импорт сообщения - поправки координат
 import  satellites_pb2 as s_pb2 # импорт сообщения - списка используемых спутников
@@ -503,12 +504,30 @@ async def get_map():
 
 
     # отправляем клиенту kml - файл
+    # return await send_file(
+    #     temp_path,
+    #     mimetype="application/vnd.google-earth.kml+xml",
+    #     as_attachment=True,
+    #     attachment_filename=f"{user}_trac.kml",
+    # )
+
+    @after_this_request
+    async def remove_temp_file(response):
+        try:
+            os.remove(temp_path)
+        except OSError as e:
+            print(f"Не удалось удалить временный файл: {e}")
+
+        return response
+
     return await send_file(
         temp_path,
         mimetype="application/vnd.google-earth.kml+xml",
         as_attachment=True,
-        attachment_filename=f"{user}_trac.kml",
+        attachment_filename="my_map.kml"
     )
+
+
 
 if __name__ == '__main__':
     app.run(host="127.0.0.1", port=5000, debug=True,  use_reloader=False)
