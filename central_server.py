@@ -10,6 +10,8 @@ import asyncio
 import sys
 import user_class
 import logging
+import os
+import dotenv as de
 
 # === Константы ===
 # Глобальные переменные
@@ -28,8 +30,9 @@ dT = 0.0
 '''____________________________________________________________________________________________________________________'''
 def BLH_to_ECEF(h, B, L):
     global a, b, e
-    B = math.radians(B)
-    L = math.radians(L)
+    h = float(h)
+    B = math.radians(float(B))
+    L = math.radians(float(L))
     N = a * (1 - e ** 2 * math.sin(B)**2) ** -0.5
     x = (N + h) * math.cos(B) * math.cos(L)
     y = (N + h) * math.cos(B) * math.sin(L)
@@ -109,71 +112,125 @@ lst_salellites = [] # список спутников используемых �
 # Порты и координаты соответствуют станциям, запускаемым из script.ps1.
 # ionix_application.py на порту 5003 — отдельный TCP-сервис и в коррекции
 # базовых станций не участвует.
+
+envs = de.dotenv_values(".env")
+
+# lst_bs = [
+#     {
+#         'station': 1,  # ServerNew.py, порт 5001
+#         'port':  int(envs['port1']),
+#         'x': None, 'y': None, 'z': None,
+#     },
+#     {
+#         'station': 2,  # ServerNew2.py, порт 5002
+#         'port': int(envs['port2']),
+#         'x': None, 'y': None, 'z': None,
+#     },
+#     {
+#         'station': 3,  # ServerNew3.py, порт 5005
+#         'port': int(envs['port3']),
+#         'x': None, 'y': None, 'z': None,
+#     },
+#     {
+#         'station': 4,  # ServerNew4.py, порт 5006
+#         'port': int(envs['port4']),
+#         'x': None, 'y': None, 'z': None,
+#     },
+#     {
+#         'station': 5,  # ServerNew5.py, порт 5007
+#         'port': int(envs['port5']),
+#         'x': None, 'y': None, 'z': None,
+#     },
+#     {
+#         'station': 6,  # ServerNew6.py, порт 5008
+#         'port': int(envs['port6']),
+#         'x': None, 'y': None, 'z': None,
+#     },
+#     {
+#         'station': 7,  # ServerNew7.py, порт 5009
+#         'port': int(envs['port7']),
+#         'x': None, 'y': None, 'z': None,
+#     },
+#     {
+#         'station': 8,  # ServerNew8.py, порт 5010
+#         'port': int(envs['port8']),
+#         'x': None, 'y': None, 'z': None,
+#     },
+#     {
+#         'station': 9,  # ServerNew9.py, порт 5011
+#         'port': int(envs['port9']),
+#         'x': None, 'y': None, 'z': None,
+#     },
+#     {
+#         'station': 10,  # ServerNew10.py, порт 5012
+#         'port': int(envs['port10']),
+#         'x': None, 'y': None, 'z': None,
+#     },
+#     {
+#         'station': 11,  # ServerNew10.py, порт 5012
+#         'port': int(envs['port11']),
+#         'x': None, 'y': None, 'z': None,
+#     },
+#     {
+#         'station': 12,  # ServerNew10.py, порт 5012
+#         'port': int(envs['port12']),
+#         'x': None, 'y': None, 'z': None,
+#     },
+
+
+
+# ]
+
+# station_coordinates = [
+#     # (143.5916614, 55.7616721, 37.6181044),  # 5001
+#     # (150.9000842, 55.7529465, 37.5937655),  # 5002
+#     # (129.3687761, 55.7387651, 37.6030014),  # 5005 (расчетная позиция центрального узла)
+#     # (140.7513406, 55.7406747, 37.6493542),  # 5006
+#     # (137.9323440, 55.7545729, 37.6655252),  # 5007
+#     # (131.1771025, 55.7502329, 37.6381825),  # 5008
+#     # (160.4837007, 55.7592682, 37.6309580),  # 5009
+#     # (145.0004754, 55.7472833, 37.5965972),  # 5010
+#     # (167.2226010, 55.7612008, 37.6321107),  # 5011
+#     # (152.9761125, 55.7595621, 37.6269682),  # 5012
+
+#     ( float(envs.get('h1')), float(envs.get('B1')), float(envs.get('L1')) ), # 5001
+#     ( float(envs.get('h2')), float(envs.get('B2')), float(envs.get('L2')) ), # 5002
+#     ( float(envs.get('h3')), float(envs.get('B3')), float(envs.get('L3')) ), # 5005
+#     ( float(envs.get('h4')), float(envs.get('B4')), float(envs.get('L4')) ), # 5006
+#     ( float(envs.get('h5')), float(envs.get('B5')), float(envs.get('L5')) ), # 5007
+#     ( float(envs.get('h6')), float(envs.get('B6')), float(envs.get('L6')) ), # 5008
+#     ( float(envs.get('h7')), float(envs.get('B7')), float(envs.get('L7')) ), # 5009
+#     ( float(envs.get('h8')), float(envs.get('B8')), float(envs.get('L8')) ), # 5010
+#     ( float(envs.get('h9')), float(envs.get('B9')), float(envs.get('L9')) ), # 5011
+#     ( float(envs.get('h10')), float(envs.get('B10')), float(envs.get('L10')) ), # 5012
+#     ( float(envs.get('h11')), float(envs.get('B11')), float(envs.get('L11')) ), # 5013
+#     ( float(envs.get('h12')), float(envs.get('B12')), float(envs.get('L12')) ), # 5014
+
+# ]
+# for station, coordinates in zip(lst_bs, station_coordinates):
+#     station['x'], station['y'], station['z'] = BLH_to_ECEF(*coordinates)
+
+
+active_stations = [1, 3, 4]  # номера включённых станций
+
 lst_bs = [
     {
-        'station': 1,  # ServerNew.py, порт 5001
-        'port': 5001,
+        'station': n,
+        'port': int(envs[f'port{n}']),
         'x': None, 'y': None, 'z': None,
-    },
-    {
-        'station': 2,  # ServerNew2.py, порт 5002
-        'port': 5002,
-        'x': None, 'y': None, 'z': None,
-    },
-    {
-        'station': 3,  # ServerNew3.py, порт 5005
-        'port': 5005,
-        'x': None, 'y': None, 'z': None,
-    },
-    {
-        'station': 4,  # ServerNew4.py, порт 5006
-        'port': 5006,
-        'x': None, 'y': None, 'z': None,
-    },
-    {
-        'station': 5,  # ServerNew5.py, порт 5007
-        'port': 5007,
-        'x': None, 'y': None, 'z': None,
-    },
-    {
-        'station': 6,  # ServerNew6.py, порт 5008
-        'port': 5008,
-        'x': None, 'y': None, 'z': None,
-    },
-    {
-        'station': 7,  # ServerNew7.py, порт 5009
-        'port': 5009,
-        'x': None, 'y': None, 'z': None,
-    },
-    {
-        'station': 8,  # ServerNew8.py, порт 5010
-        'port': 5010,
-        'x': None, 'y': None, 'z': None,
-    },
-    {
-        'station': 9,  # ServerNew9.py, порт 5011
-        'port': 5011,
-        'x': None, 'y': None, 'z': None,
-    },
-    {
-        'station': 10,  # ServerNew10.py, порт 5012
-        'port': 5012,
-        'x': None, 'y': None, 'z': None,
-    },
+    }
+    for n in active_stations
 ]
 
 station_coordinates = [
-    (143.5916614, 55.7616721, 37.6181044),  # 5001
-    (150.9000842, 55.7529465, 37.5937655),  # 5002
-    (129.3687761, 55.7387651, 37.6030014),  # 5005 (расчетная позиция центрального узла)
-    (140.7513406, 55.7406747, 37.6493542),  # 5006
-    (137.9323440, 55.7545729, 37.6655252),  # 5007
-    (131.1771025, 55.7502329, 37.6381825),  # 5008
-    (160.4837007, 55.7592682, 37.6309580),  # 5009
-    (145.0004754, 55.7472833, 37.5965972),  # 5010
-    (167.2226010, 55.7612008, 37.6321107),  # 5011
-    (152.9761125, 55.7595621, 37.6269682),  # 5012
+    (
+        float(envs[f'h{n}']),
+        float(envs[f'B{n}']),
+        float(envs[f'L{n}']),
+    )
+    for n in active_stations
 ]
+
 for station, coordinates in zip(lst_bs, station_coordinates):
     station['x'], station['y'], station['z'] = BLH_to_ECEF(*coordinates)
 
@@ -499,9 +556,6 @@ async def get_map():
     kml.save(temp_path)
 
     kml_text = kml.kml()
-
-
-
 
     # отправляем клиенту kml - файл
     # return await send_file(
