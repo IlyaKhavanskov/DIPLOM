@@ -20,3 +20,7 @@ start powershell "-NoExit -Command python -i central_server.py";  Start-Sleep 2
 start powershell "-NoExit -Command python -i user.py";             Start-Sleep 30
 start powershell "-NoExit -Command python -i draw_plots.py"
 start powershell "-NoExit -Command python -i test_kml.py"
+
+
+
+

@@ -56,7 +56,10 @@ def parse_rinex(filename):
                 #if line.startswith(tuple(target_sat)):
                 
                     sat = line[0:3]
-                    epoch = line[4:26].strip()
+                    epoch = line[4:23].strip()
+
+# отладочная эпоха 
+                    print(epoch)
                     
                     # Читаем 3 строки параметров
                     x_line = next(f)

@@ -135,29 +135,7 @@ if __name__ == '__main__':
 
     for i in range(3):
         print(next(TEC))
-# создаем бд
-    #     r = redis.Redis(
-    # host='localhost',
-    # port=6379,
-    # db=0,
-    # decode_responses=True
-    #     )
 
-
-    # while True:
-    #     try:
-    #         TEC = get_TEC(filename, target_lat, target_lon)
-
-    #         for key, value in TEC.items():
-    #             if value is not None:
-    #                 r.hset('TEC', key, value)
-
-    #         print('Данные TEC записаны в Redis')
-
-    #     except Exception as e:
-    #         print('Ошибка:', e)
-
-    #     time.sleep(60)
 
 
 

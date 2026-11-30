@@ -52,6 +52,7 @@ def parse_epoch(filename):
     with gzip.open(filename, 'rt', encoding='utf-8') as f:
         # Пропускаем заголовок RINEX, чтобы код не споткнулся в начале
         for line in f:
+            
             if "END OF HEADER" in line:
                 break
                 
@@ -76,6 +77,7 @@ def parse_rinex(filename,epochs = None):
         epochs_dict = {}
 
         for line in f:
+            print(line)
             # Пропускаем пустые строки
             if not line.strip():
                 continue
@@ -89,7 +91,7 @@ def parse_rinex(filename,epochs = None):
                 # tc_val = str(str1[23:42]).strip()
                 # Gn_val = str(str1[42:61]).strip()
 
-                tc_val = line1[23:42].strip()                # было str(str1[23:42]).strip()
+                tc_val = line1[23:42].strip()                
                 Gn_val = line1[42:61].strip() 
 
                 # Читаем следующие 3 строки с орбитальными данными
@@ -157,4 +159,4 @@ if __name__ == '__main__':
     result = parse_rinex(filename)
     # parse_epoch(filename)
     # print( len(result.keys() ) )
-    print( result.keys()  )
+    # print( result.keys()  )

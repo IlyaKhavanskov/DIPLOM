@@ -7,6 +7,7 @@ def parser_sp3(filename):
     
     with gzip.open(filename, 'rt') as f:
         for line in f:
+            print(line)
             # * Год Месяц День Час Минута Секунда
             if line.strip() and line.startswith('*'):
                 string = line.split()
@@ -24,16 +25,16 @@ def parser_sp3(filename):
                     
                 satellite = {
                     'R': string[0][1:],
-                    "x": float(string[1]),   
-                    "y": float(string[2]),
-                    "z": float(string[3]),
+                    "x": float(string[1])*1000,   
+                    "y": float(string[2])*1000,
+                    "z": float(string[3])*1000,
                     "Gn": float(string[4])
                 }
                 PRs.append(satellite) # 
 
                 epochs[current_epoch].append(satellite)       
                 
-    return epochs # Теперь вернется полноценный словарь {эпоха: [список спутников]}
+    return epochs #  полноценный словарь {эпоха: [список спутников]}
 
 if __name__ == '__main__':
     filename = 'COD0OPSRAP_20263060000_01D_05M_ORB.SP3.gz'

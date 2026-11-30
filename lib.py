@@ -100,7 +100,8 @@ def ECEF_to_BLH(x, y, z):
 '''_____________________________________________________________________________________________________________________'''
 def location(NAP, satellites):
     global dT, С, W3
-    sigma_noise = 1.73
+    sigma_noise = 0.62 # СКО обусловленное динамической составляюзей ошибки
+    # МО обусловленное шумовой составляющей
     n = len(satellites)
     D_obs = np.zeros(n)
     for i in range(n):
@@ -122,7 +123,7 @@ def location(NAP, satellites):
 
         tropo_delay = NIEL(lat, NAP, sat_xyz, day_of_year )
 
-        D_obs[i] = geom + С * dT + iono + С * tropo_delay + random_error
+        D_obs[i] = geom + С * dT + iono + С * tropo_delay + random_error 
 
     NAP_guess = np.array([0.0, 0.0, 0.0, 0.0])
     H = np.empty((n, 4))
@@ -148,8 +149,8 @@ def location(NAP, satellites):
     A = W3 * t
     x0 = NAP_guess[0]
     y0 = NAP_guess[1]
-    NAP_guess[0] = x0 * math.cos(A) + y0 * math.sin(A)
-    NAP_guess[1] = y0 * math.cos(A) - x0 * math.sin(A)
+    # NAP_guess[0] = x0 * math.cos(A) + y0 * math.sin(A)
+    # NAP_guess[1] = y0 * math.cos(A) - x0 * math.sin(A)
     return NAP_guess
 
 '''_____________________________________________________________________________________________________________________'''

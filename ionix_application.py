@@ -3,10 +3,10 @@ import parse_ionix as p_ion
 import redis
 
 host = '127.0.0.1'
-port = 5000
+port = 5003
 
 r = redis.Redis(host='localhost', port=6379, db=0, decode_responses=True)
-
+r.set('TEC', 0.1)
 # делаем tcp сокет
 server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
